@@ -1,0 +1,71 @@
+Functional Specification (FS)
+
+Object Name: ZSCM_PACKLIST_PRNT
+Include Program: ZSCM_PACK_LIST_SOLAR_CLS
+CR Title: Correction in Document Category Logic for Pack List Print
+CR Description: Update document category handling in VBFA table for correct flow determination.
+
+Two changes are needed — the range table population (to use 'M' and 'U' instead of 'J' and 'C') and the SELECT statement itself (to use vbtyp_n instead of vbtyp_v):
+1. Updated Range Table Population
+Old:
+      CLEAR : gr_vbtyp[].
+      grw_vbtyp-sign   = 'I'.
+      grw_vbtyp-option = 'EQ'.
+      grw_vbtyp-low    = 'J'.
+      APPEND grw_vbtyp TO gr_vbtyp.
+      CLEAR : grw_vbtyp-low.
+      grw_vbtyp-low    = 'C'.
+      APPEND grw_vbtyp TO gr_vbtyp.
+      CLEAR : grw_vbtyp.
+New:
+      CLEAR : gr_vbtyp[].
+      grw_vbtyp-sign   = 'I'.
+      grw_vbtyp-option = 'EQ'.
+      grw_vbtyp-low    = 'M'.
+      APPEND grw_vbtyp TO gr_vbtyp.
+      CLEAR : grw_vbtyp-low.
+      grw_vbtyp-low    = 'U'.
+      APPEND grw_vbtyp TO gr_vbtyp.
+      CLEAR : grw_vbtyp.
+2. Updated SELECT Statement
+Old:
+      CLEAR : gt_vbfa[].
+      SELECT mandt
+             vbelv
+             vbeln
+             vbtyp_v
+        FROM vbfa CLIENT SPECIFIED
+        INTO TABLE gt_vbfa
+        WHERE mandt = sy-mandt
+        AND   vbeln = p_billno
+        AND vbtyp_v IN gr_vbtyp
+        %_HINTS ORACLE 'INDEX("VBFA""VBFA~Y01")'.
+New:
+      CLEAR : gt_vbfa[].
+      SELECT mandt
+             vbelv
+             vbeln
+             vbtyp_n
+        FROM vbfa CLIENT SPECIFIED
+        INTO TABLE gt_vbfa
+        WHERE mandt = sy-mandt
+        AND   vbeln = p_billno
+        AND vbtyp_n IN gr_vbtyp
+        %_HINTS ORACLE 'INDEX("VBFA""VBFA~Y01")'.
+________________________________________
+Downstream Impact
+Note that the two READ TABLE statements below the SELECT also reference vbtyp_v and use the old values 'J' and 'C'. These would need to be updated as well to match the new field and values:
+Old:
+        READ TABLE gt_vbfa INTO gw_vbfa WITH KEY vbeln = p_billno
+                                                 vbtyp_v = 'J' BINARY SEARCH.
+        ...
+        READ TABLE gt_vbfa INTO gw_vbfa WITH KEY vbeln = p_billno
+                                                 vbtyp_v = 'C' BINARY SEARCH.
+New:
+        READ TABLE gt_vbfa INTO gw_vbfa WITH KEY vbeln = p_billno
+                                                 vbtyp_n = 'M' BINARY SEARCH.
+        ...
+        READ TABLE gt_vbfa INTO gw_vbfa WITH KEY vbeln = p_billno
+                                                 vbtyp_n = 'U' BINARY SEARCH.
+Also, the SORT statement should be updated from SORT : gt_vbfa BY vbeln vbtyp_v. to SORT : gt_vbfa BY vbeln vbtyp_n. to match the new key field used in the binary search.
+Additionally, the structure type gt_vbfa (and its line type / work area gw_vbfa) would need to include the field vbtyp_n (type VBTYP_N) instead of or in addition to vbtyp_v in its declaration (likely in the TOP include).
